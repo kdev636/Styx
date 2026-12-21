@@ -26,7 +26,8 @@ fn firmware_failure_in_kernel_log_is_flagged() {
         cards: parse_cards(CARDS),
         dmesg: vec!["sof-audio-pci-intel-tgl: firmware load failed".into()],
         sound_server_running: true,
-    });
+        ..Default::default()
+});
     assert!(!r.is_fatal());
     let warn = r.findings.iter().find(|f| f.level == Level::Warn).unwrap();
     assert!(warn.next_step.as_deref().unwrap().contains("linux-firmware"));
@@ -38,7 +39,8 @@ fn healthy_machine_has_no_warnings() {
         cards: parse_cards(CARDS),
         dmesg: vec!["snd_hda_intel: probe ok".into()],
         sound_server_running: true,
-    });
+        ..Default::default()
+});
     assert!(!r.is_fatal());
     assert!(r.findings.iter().all(|f| f.level == Level::Ok));
 }
@@ -49,7 +51,21 @@ fn missing_sound_server_is_a_warning_with_a_step() {
         cards: parse_cards(CARDS),
         dmesg: vec![],
         sound_server_running: false,
-    });
+        ..Default::default()
+});
     let warn = r.findings.iter().find(|f| f.level == Level::Warn).unwrap();
     assert!(warn.next_step.as_deref().unwrap().contains("pipewire"));
+}
+
+#[test]
+fn muted_control_is_flagged_with_a_fix_pointer() {
+    let r = diagnose(&DoctorInputs {
+        cards: parse_cards(CARDS),
+        dmesg: vec![],
+        sound_server_running: true,
+        muted_controls: vec![styx_audio::MutedControl { card: 0, control: "Master".into() }],
+    });
+    let warn = r.findings.iter().find(|f| f.level == Level::Warn).unwrap();
+    assert!(warn.message.contains("Master"));
+    assert!(warn.next_step.as_deref().unwrap().contains("styx fix audio"));
 }

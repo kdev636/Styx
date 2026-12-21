@@ -12,7 +12,7 @@ use gtk::prelude::*;
 use playback::Shared;
 
 fn usage() -> ExitCode {
-    eprintln!("usage:\n  styx play <file>\n  styx doctor audio");
+    eprintln!("usage:\n  styx play <file>\n  styx doctor audio\n  styx fix audio");
     ExitCode::from(2)
 }
 
@@ -21,6 +21,7 @@ fn main() -> ExitCode {
     match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
         ["play", file] => play(PathBuf::from(file)),
         ["doctor", "audio"] => doctor(),
+        ["fix", "audio"] => fix_audio(),
         ["--version"] | ["version"] => {
             println!("styx {}", styx_core::version());
             ExitCode::SUCCESS
@@ -43,6 +44,79 @@ fn doctor() -> ExitCode {
         }
     }
     if report.is_fatal() { ExitCode::FAILURE } else { ExitCode::SUCCESS }
+}
+
+/// Propose the fixes for the current symptoms, then ask about each one separately.
+/// Nothing runs without a "y" for that fix; without a terminal, nothing runs at all.
+fn fix_audio() -> ExitCode {
+    use std::io::{self, BufRead, IsTerminal, Write};
+
+    let inputs = styx_audio::gather();
+    let os_release = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
+    let fixes = styx_audio::propose(&inputs, &os_release);
+    if fixes.is_empty() {
+        println!("No audio fixes apply to this machine. `styx doctor audio` explains what it found.");
+        return ExitCode::SUCCESS;
+    }
+
+    let interactive = io::stdin().is_terminal();
+    let mut runner = styx_audio::SystemRunner;
+    let mut failures = 0;
+    for fix in &fixes {
+        println!("\n{}\n  why:  {}", fix.title, fix.reason);
+        for step in &fix.steps {
+            println!("  runs: {}", step.render());
+        }
+        if fix.undo.is_empty() {
+            println!("  undo: not reversible by Styx");
+        } else {
+            for u in &fix.undo {
+                println!("  undo: {}", u.render());
+            }
+        }
+
+        let approved = interactive && {
+            print!("Apply this fix? [y/N] ");
+            io::stdout().flush().ok();
+            let mut line = String::new();
+            io::stdin().lock().read_line(&mut line).map(|_| line.trim().eq_ignore_ascii_case("y")).unwrap_or(false)
+        };
+        if !interactive {
+            println!("  (not a terminal: skipped; run `styx fix audio` in a terminal to approve)");
+        }
+
+        let outcome = styx_audio::apply(fix, &mut runner, approved, &styx_audio::gather);
+        let line = match &outcome {
+            styx_audio::Outcome::Declined => "declined".to_string(),
+            styx_audio::Outcome::Applied => "applied and verified".to_string(),
+            styx_audio::Outcome::NeedsReboot => "applied; reboot to confirm".to_string(),
+            styx_audio::Outcome::RolledBack { reason } => format!("rolled back: {reason}"),
+            styx_audio::Outcome::Failed { reason } => format!("failed: {reason}"),
+        };
+        if matches!(outcome, styx_audio::Outcome::RolledBack { .. } | styx_audio::Outcome::Failed { .. }) {
+            failures += 1;
+        }
+        println!("  result: {line}");
+        log_fix(fix.id, &line);
+    }
+    if failures > 0 { ExitCode::FAILURE } else { ExitCode::SUCCESS }
+}
+
+/// Append one line per fix decision to ~/.local/state/styx/fixes.log.
+fn log_fix(id: &str, result: &str) {
+    let Some(home) = std::env::var_os("HOME") else { return };
+    let dir = PathBuf::from(home).join(".local/state/styx");
+    if std::fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    use std::io::Write;
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("fixes.log")) {
+        let _ = writeln!(f, "{secs} {id}: {result}");
+    }
 }
 
 fn play(path: PathBuf) -> ExitCode {
