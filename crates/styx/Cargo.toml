@@ -1,0 +1,13 @@
+[package]
+name = "styx"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "styx"
+path = "src/main.rs"
+
+[dependencies]
+styx-core = { path = "../styx-core" }
+styx-audio = { path = "../styx-audio" }

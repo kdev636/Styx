@@ -1,0 +1,12 @@
+[package]
+name = "styx-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ffmpeg-next = "6.1"
+thiserror = "1"
+
+[dev-dependencies]
+tempfile = "3"
