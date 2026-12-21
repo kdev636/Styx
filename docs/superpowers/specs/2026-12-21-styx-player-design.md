@@ -22,7 +22,7 @@ their sound hardware broken, so installing Styx gets their sound back.
 ## Non-goals (milestone 1)
 
 - Subtitles, playlists, streaming/URLs, network protocols beyond local files.
-- A GTK or Qt UI. The shell is winit, with a CPU blit via softbuffer.
+- A Qt UI. The shell is GTK 4 (chosen by the user; see Approaches).
 - Shipping kernel drivers or DKMS modules. A userspace player cannot add a driver the
   kernel lacks; that is a separate project.
 
@@ -48,9 +48,11 @@ their sound hardware broken, so installing Styx gets their sound back.
 3. **GStreamer with GTK4.** Good Linux integration, but less control over frame timing and
    a heavier dependency. Rejected for now.
 
-Renderer within approach 1: wgpu is the target, but milestone 1 uses winit + softbuffer
-(CPU YUV-to-RGB), because it is far less setup and proves the pipeline first. The
-renderer is behind a trait so wgpu can replace it. **(my call)**
+Shell and renderer within approach 1: the user asked for GTK 4, so the window is a
+`gtk4` (0.9, GTK 4.14) application. Decoded RGBA frames are handed to a `GtkPicture` as
+`gdk::MemoryTexture`s, and GTK handles letterboxing and fullscreen. An earlier milestone
+used winit + softbuffer; it was replaced when the user asked for GTK 4. A wgpu renderer
+remains a later option. **(user's request, then my call on the texture path)**
 
 ## Audio support (the recovery feature)
 
@@ -74,7 +76,7 @@ the first target. **(my call; to confirm)**
 - `styx-core`: demux, decode, A/V clock, sync logic (no UI or audio device dependency).
 - `styx-audio`: output chain (PipeWire/Pulse/ALSA) and the quirk table.
 - `styx-video`: frame presentation behind a trait (softbuffer now, wgpu later).
-- `styx`: the binary: CLI, window, keyboard, and the `doctor` subcommand.
+- `styx`: the binary: CLI, GTK 4 window, keyboard, and the `doctor` subcommand.
 
 ## What the builder leaves open
 

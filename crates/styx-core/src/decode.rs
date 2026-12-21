@@ -151,7 +151,6 @@ impl Player {
         let mut packets = self.input.packets();
         match packets.next() {
             Some((stream, packet)) => {
-                drop(packets);
                 if stream.index() == self.video_index {
                     self.video_dec.send_packet(&packet)?;
                     self.drain_video()?;
@@ -162,7 +161,6 @@ impl Player {
                 }
             }
             None => {
-                drop(packets);
                 self.video_dec.send_eof()?;
                 self.drain_video()?;
                 if let Some(a) = self.audio.as_mut() {

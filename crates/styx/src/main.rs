@@ -1,14 +1,15 @@
 mod playback;
 mod window;
 
+use std::cell::RefCell;
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::Arc;
+use std::rc::Rc;
 
-use winit::event_loop::EventLoop;
+use gtk::gio;
+use gtk::prelude::*;
 
 use playback::Shared;
-use window::App;
 
 fn usage() -> ExitCode {
     eprintln!("usage:\n  styx play <file>\n  styx doctor audio");
@@ -57,19 +58,20 @@ fn play(path: PathBuf) -> ExitCode {
         "Styx - {}",
         path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
     );
-    let event_loop = match EventLoop::new() {
-        Ok(e) => e,
-        Err(e) => {
-            eprintln!("styx: no display available: {e}");
-            return ExitCode::FAILURE;
+
+    let app = gtk::Application::builder()
+        .application_id("dev.styx.Styx")
+        .flags(gio::ApplicationFlags::NON_UNIQUE)
+        .build();
+
+    // GTK activates once; hand the decoded-stream handles to the window on that call.
+    let payload = Rc::new(RefCell::new(Some((title, info, shared, handles))));
+    app.connect_activate(move |app| {
+        if let Some((title, info, shared, handles)) = payload.borrow_mut().take() {
+            window::present(app, &title, info, shared, handles);
         }
-    };
-    let mut app = App::new(title, info, Arc::clone(&shared), handles);
-    match event_loop.run_app(&mut app) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            eprintln!("styx: {e}");
-            ExitCode::FAILURE
-        }
-    }
+    });
+
+    let status = app.run_with_args::<&str>(&[]);
+    if status.value() == 0 { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
