@@ -11,3 +11,5 @@ path = "src/main.rs"
 [dependencies]
 styx-core = { path = "../styx-core" }
 styx-audio = { path = "../styx-audio" }
+winit = "0.30"
+softbuffer = "0.4"

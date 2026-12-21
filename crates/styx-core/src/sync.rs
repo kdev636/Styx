@@ -37,6 +37,21 @@ impl SyncClock {
         }
     }
 
+    /// Move the position directly (seek). Works while paused too.
+    pub fn jump(&mut self, pos: Duration) {
+        self.audio_pos = pos;
+        if self.paused_at.is_some() {
+            self.paused_at = Some(pos);
+        }
+    }
+
+    /// Advance by wall time when there is no audio master. Ignored while paused.
+    pub fn advance(&mut self, dt: Duration) {
+        if self.paused_at.is_none() {
+            self.audio_pos += dt;
+        }
+    }
+
     pub fn pause(&mut self) {
         if self.paused_at.is_none() {
             self.paused_at = Some(self.audio_pos);
@@ -88,6 +103,27 @@ mod tests {
         let mut c = SyncClock::new();
         c.set_audio_position(ms(1000));
         assert_eq!(c.decide(ms(800)), SyncAction::Drop);
+    }
+
+    #[test]
+    fn jump_moves_position_even_while_paused() {
+        let mut c = SyncClock::new();
+        c.set_audio_position(ms(5000));
+        c.pause();
+        c.jump(ms(1000));
+        assert_eq!(c.position(), ms(1000));
+        c.resume();
+        assert_eq!(c.position(), ms(1000));
+    }
+
+    #[test]
+    fn advance_moves_clock_only_when_playing() {
+        let mut c = SyncClock::new();
+        c.advance(ms(30));
+        assert_eq!(c.position(), ms(30));
+        c.pause();
+        c.advance(ms(500));
+        assert_eq!(c.position(), ms(30));
     }
 
     #[test]

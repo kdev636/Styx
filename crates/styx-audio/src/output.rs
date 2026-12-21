@@ -22,6 +22,7 @@ pub fn candidates(hw_cards: &[u32]) -> Vec<String> {
 pub struct Output {
     pcm: PCM,
     channels: u16,
+    rate: u32,
     volume: f32,
     device: String,
 }
@@ -29,7 +30,11 @@ pub struct Output {
 impl Output {
     /// Open the first device in the fallback chain that accepts the stream format.
     pub fn open(rate: u32, channels: u16, hw_cards: &[u32]) -> Result<Self, Error> {
-        let names = candidates(hw_cards);
+        // STYX_AUDIO_DEVICE forces one device, for debugging a machine's audio setup.
+        let names = match std::env::var("STYX_AUDIO_DEVICE") {
+            Ok(dev) if !dev.is_empty() => vec![dev],
+            _ => candidates(hw_cards),
+        };
         for name in &names {
             if let Ok(out) = Self::open_device(name, rate, channels) {
                 return Ok(out);
@@ -49,7 +54,7 @@ impl Output {
             pcm.hw_params(&hwp)?;
         }
         pcm.prepare()?;
-        Ok(Self { pcm, channels, volume: 1.0, device: name.to_string() })
+        Ok(Self { pcm, channels, rate, volume: 1.0, device: name.to_string() })
     }
 
     pub fn device(&self) -> &str {
@@ -59,6 +64,14 @@ impl Output {
     /// Software volume, 0.0 (silent) to 1.0 (unity).
     pub fn set_volume(&mut self, v: f32) {
         self.volume = v.clamp(0.0, 1.0);
+    }
+
+    /// Audio queued in the device but not yet heard. Subtract from the stream position
+    /// so video sync follows what the listener hears.
+    pub fn latency(&self) -> std::time::Duration {
+        let frames = self.pcm.delay().unwrap_or(0).max(0) as u64;
+        let rate = self.rate.max(1) as u64;
+        std::time::Duration::from_nanos(frames * 1_000_000_000 / rate)
     }
 
     /// Write interleaved f32 samples. Recovers from underruns and blocks until accepted.
@@ -76,4 +89,11 @@ impl Output {
         }
         Ok(())
     }
+}
+
+/// Indices of hardware cards currently visible to ALSA (from `/proc/asound/cards`).
+pub fn hardware_card_indices() -> Vec<u32> {
+    std::fs::read_to_string("/proc/asound/cards")
+        .map(|t| crate::doctor::parse_cards(&t).into_iter().map(|c| c.index).collect())
+        .unwrap_or_default()
 }

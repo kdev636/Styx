@@ -73,7 +73,7 @@ impl Player {
         let vstream = input
             .streams()
             .best(MediaType::Video)
-            .ok_or_else(|| Error::NoVideo(shown))?;
+            .ok_or(Error::NoVideo(shown))?;
         let video_index = vstream.index();
         let video_tb = f64::from(vstream.time_base());
         let video_dec = ff::codec::context::Context::from_parameters(vstream.parameters())?
@@ -214,7 +214,7 @@ fn drain_audio(a: &mut AudioPath, q: &mut VecDeque<AudioChunk>) -> Result<(), Er
     let mut frame = AudioFrame::empty();
     while a.dec.receive_frame(&mut frame).is_ok() {
         let rate = a.dec.rate();
-        let channels = frame.channels() as u16;
+        let channels = frame.channels();
         // Some containers leave the layout unset; fill it in so the resampler sees
         // the same layout it was built with.
         let layout = match frame.channel_layout() {
