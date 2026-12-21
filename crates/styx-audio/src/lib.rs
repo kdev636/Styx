@@ -1,1 +1,5 @@
-pub fn version() -> &'static str { env!("CARGO_PKG_VERSION") }
+pub mod output;
+pub mod quirks;
+
+pub use output::{candidates, Error, Output};
+pub use quirks::{quirks_for, Quirk, QUIRKS};
