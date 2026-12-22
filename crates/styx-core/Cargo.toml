@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-ffmpeg-next = "6.1"
+ffmpeg-next = "9.1"
 thiserror = "1"
 
 [dev-dependencies]
