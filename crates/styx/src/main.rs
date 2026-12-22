@@ -12,7 +12,7 @@ use gtk::prelude::*;
 use playback::Shared;
 
 fn usage() -> ExitCode {
-    eprintln!("usage:\n  styx play <file>\n  styx doctor audio\n  styx fix audio");
+    eprintln!("usage:\n  styx play <file>\n  styx doctor audio [--tone]\n  styx fix audio");
     ExitCode::from(2)
 }
 
@@ -21,12 +21,41 @@ fn main() -> ExitCode {
     match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
         ["play", file] => play(PathBuf::from(file)),
         ["doctor", "audio"] => doctor(),
+        ["doctor", "audio", "--tone"] => tone(),
         ["fix", "audio"] => fix_audio(),
         ["--version"] | ["version"] => {
             println!("styx {}", styx_core::version());
             ExitCode::SUCCESS
         }
         _ => usage(),
+    }
+}
+
+/// Play one second of a 440 Hz tone through the same output path video uses, without any
+/// video. If this is silent, the fault is in the card or mixer, not in playback.
+fn tone() -> ExitCode {
+    let cards = styx_audio::hardware_card_indices();
+    let mut out = match styx_audio::Output::open(48_000, 2, &cards) {
+        Ok(o) => o,
+        Err(e) => {
+            eprintln!("styx: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    println!("playing 440 Hz for 1 second on {}", out.device());
+    out.set_volume(0.3);
+    let samples: Vec<f32> = (0..48_000)
+        .flat_map(|i| {
+            let v = (2.0 * std::f32::consts::PI * 440.0 * i as f32 / 48_000.0).sin();
+            [v, v]
+        })
+        .collect();
+    match out.write(&samples) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("styx: write failed: {e}");
+            ExitCode::FAILURE
+        }
     }
 }
 
