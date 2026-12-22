@@ -6,15 +6,18 @@ use alsa::{Direction, ValueOr};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("no audio output could be opened; tried: {tried:?}")]
-    NoDevice { tried: Vec<String> },
+    #[error("no audio output could be opened:\n{}", .tried.iter().map(|(d, e)| format!("  {d}: {e}")).collect::<Vec<_>>().join("\n"))]
+    NoDevice { tried: Vec<(String, String)> },
     #[error("alsa: {0}")]
     Alsa(#[from] alsa::Error),
 }
 
 /// Device names to try, in order, given the hardware card indices present.
+/// `plughw:` comes before `hw:`: the plug layer converts format, rate and channel count
+/// to what the card accepts, which raw `hw:` does not do.
 pub fn candidates(hw_cards: &[u32]) -> Vec<String> {
     let mut v = vec!["pipewire".to_string(), "pulse".to_string(), "default".to_string()];
+    v.extend(hw_cards.iter().map(|i| format!("plughw:{i}")));
     v.extend(hw_cards.iter().map(|i| format!("hw:{i}")));
     v
 }
@@ -35,12 +38,14 @@ impl Output {
             Ok(dev) if !dev.is_empty() => vec![dev],
             _ => candidates(hw_cards),
         };
-        for name in &names {
-            if let Ok(out) = Self::open_device(name, rate, channels) {
-                return Ok(out);
+        let mut tried = Vec::new();
+        for name in names {
+            match Self::open_device(&name, rate, channels) {
+                Ok(out) => return Ok(out),
+                Err(e) => tried.push((name, e.to_string())),
             }
         }
-        Err(Error::NoDevice { tried: names })
+        Err(Error::NoDevice { tried })
     }
 
     pub fn open_device(name: &str, rate: u32, channels: u16) -> Result<Self, Error> {
